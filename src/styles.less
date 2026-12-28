@@ -76,14 +76,24 @@ input, select, textarea {
 
 .main-content-wrapper {
   flex: 1;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   overflow: hidden;
   background-color: var(--bg-main);
+
+  > router-outlet + * {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+  }
 }
 
 .page-container {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
   padding: 24px;
 }
