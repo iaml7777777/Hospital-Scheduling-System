@@ -5,11 +5,12 @@ import { filter } from 'rxjs';
 import { AuthService } from './services/auth.service';
 import { SidebarComponent } from './components/layout/sidebar/sidebar.component';
 import { HeaderComponent } from './components/layout/header/header.component';
+import { DialogComponent } from './components/layout/dialog/dialog.component';
 
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [CommonModule, RouterOutlet, SidebarComponent, HeaderComponent],
+  imports: [CommonModule, RouterOutlet, SidebarComponent, HeaderComponent, DialogComponent],
   templateUrl: './app.html',
   styleUrl: './app.less',
   host: {

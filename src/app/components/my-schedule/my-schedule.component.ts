@@ -1,8 +1,15 @@
+import { RosterViewService } from '../../services/roster-view.service';
+import { IconComponent } from '../icon/icon.component';
 import { Component, inject, OnInit, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { ActivatedRoute } from '@angular/router';
+import { addDays } from '../../services/rest-cycle';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
+import { TextOnPipe } from '../../services/text-on.pipe';
 import { DataService } from '../../services/data.service';
+import { DialogService } from '../../services/dialog.service';
+import { RuleCheckerService } from '../../services/rule-checker.service';
 import { Shift, Nurse, ScheduleCell, Schedule } from '../../models/schedule.models';
 
 interface CalendarDay {
@@ -20,49 +27,59 @@ interface CalendarDay {
 @Component({
   selector: 'app-my-schedule',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [IconComponent, CommonModule, FormsModule, TextOnPipe],
   template: `
     <div class="page-container">
       <!-- Header Banner -->
       <div class="card" style="margin-bottom: 20px;">
         <div class="my-header">
           <div>
-            <h2>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-                <line x1="16" y1="2" x2="16" y2="6"></line>
-                <line x1="8" y1="2" x2="8" y2="6"></line>
-                <line x1="3" y1="10" x2="21" y2="10"></line>
-              </svg>
+            <h2 class="page-heading">
+              <app-icon name="calendar" size="22" />
               我的個人排班月曆
             </h2>
-            <p class="text-muted">
+            <p class="page-desc">
               {{ currentNurse()?.name }} 護理師 ({{ currentNurse()?.level }}) |
               所屬單位：{{ currentUnit()?.name }} ({{ currentUnit()?.code }})
             </p>
           </div>
 
           <div class="month-selector">
-            <button class="btn btn-secondary btn-sm" (click)="changeMonth(-1)">◀ 上個月</button>
-            <span class="current-month-text">{{ selectedYear }} 年 {{ selectedMonth }} 月</span>
-            <button class="btn btn-secondary btn-sm" (click)="changeMonth(1)">下個月 ▶</button>
+            <button class="btn btn-secondary btn-sm" (click)="changeMonth(-1)"><app-icon name="previous" /> 上個月</button>
+            <span class="current-month-text">{{ selectedYear() }} 年 {{ selectedMonth() }} 月</span>
+            <button class="btn btn-secondary btn-sm" (click)="changeMonth(1)">下個月 <app-icon name="next" /></button>
           </div>
         </div>
       </div>
 
+      @if (view.isThisMonth() && isSchedulePublished()) {
+        <section class="agenda card" aria-label="近期班表">
+          <div class="agenda-title"><strong>今日與未來六天</strong><button type="button" class="btn btn-sm btn-secondary"
+            (click)="monthOpen.set(!monthOpen())" [attr.aria-expanded]="monthOpen()">{{ monthOpen() ? '收合月曆' : '完整月曆' }}</button></div>
+          @if (nextShift(); as next) {
+            <div class="upcoming">下一班 · {{ next.date.slice(5) }} {{ next.shift.name }} {{ next.shift.start_time }}–{{ next.shift.end_time }}</div>
+          }
+          @for (item of week(); track item.date) {
+            <div class="agenda-row">
+              <b>{{ $first ? '今天' : item.date.slice(5) }}　{{ item.weekday }}</b>
+              @if (item.shift; as shift) {
+                <span>{{ shift.name }}　{{ shift.start_time }}–{{ shift.end_time }}</span>
+              } @else { <span>{{ item.label }}</span> }
+            </div>
+          }
+        </section>
+      } @else if (!view.isThisMonth()) {
+        <button class="btn btn-outline-primary today-link" (click)="view.showToday()">回到本月</button>
+      }
       <!-- Notice when schedule is draft or not yet created -->
       <div *ngIf="!isSchedulePublished()" class="card draft-notice">
         <div class="notice-icon">
-          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#d97706" stroke-width="2">
-            <circle cx="12" cy="12" r="10"></circle>
-            <line x1="12" y1="8" x2="12" y2="12"></line>
-            <line x1="12" y1="16" x2="12.01" y2="16"></line>
-          </svg>
+          <app-icon name="clock" size="36" style="color:#d97706" />
         </div>
         <div>
-          <h3>{{ selectedYear }} 年 {{ selectedMonth }} 月班表編排中</h3>
+          <h3>{{ selectedYear() }} 年 {{ selectedMonth() }} 月{{ currentSchedule() ? '班表編排中' : '尚未建立班表' }}</h3>
           <p>
-            依系統權限規範，護理長尚未公布正式班表前暫不開放預覽。公布後您將可在此查看班表並進行找人換班。
+            班表公布後，即可在這裡查看個人班次及申請換班。
           </p>
         </div>
       </div>
@@ -73,9 +90,7 @@ interface CalendarDay {
         <div class="metrics-grid">
           <div class="metric-card">
             <div class="metric-icon blue">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-              </svg>
+              <app-icon name="work" size="24" />
             </div>
             <div class="metric-info">
               <div class="metric-value">{{ personalStats().workDays }} 天</div>
@@ -85,9 +100,7 @@ interface CalendarDay {
 
           <div class="metric-card">
             <div class="metric-icon green">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10"></circle>
-              </svg>
+              <app-icon name="rest" size="24" />
             </div>
             <div class="metric-info">
               <div class="metric-value">{{ personalStats().offDays }} 天</div>
@@ -97,9 +110,7 @@ interface CalendarDay {
 
           <div class="metric-card">
             <div class="metric-icon purple">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-              </svg>
+              <app-icon name="moon" size="24" />
             </div>
             <div class="metric-info">
               <div class="metric-value">{{ personalStats().nightShifts }} 班</div>
@@ -109,10 +120,7 @@ interface CalendarDay {
 
           <div class="metric-card">
             <div class="metric-icon amber">
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10"></circle>
-                <polyline points="12 6 12 12 16 14"></polyline>
-              </svg>
+              <app-icon name="clock" size="24" />
             </div>
             <div class="metric-info">
               <div class="metric-value">{{ personalStats().totalHours }} 小時</div>
@@ -122,7 +130,7 @@ interface CalendarDay {
         </div>
 
         <!-- Monthly Calendar View -->
-        <div class="card calendar-card">
+        <div class="card calendar-card" [class.month-hidden]="view.isThisMonth() && !monthOpen()">
           <!-- Weekday Headers -->
           <div class="calendar-header-grid">
             <div class="weekday weekend">星期日 (Sun)</div>
@@ -144,7 +152,7 @@ interface CalendarDay {
               [class.is-holiday]="day.isHoliday"
             >
               <div class="cal-day-top">
-                <span class="cal-day-num">{{ day.dayNumber }}</span>
+                <span class="cal-day-num">{{ day.dayNumber }}<span class="agenda-weekday"> 日 · {{ weekdays[day.date.getDay()] }}</span></span>
                 <span *ngIf="day.holidayName" class="holiday-pill">{{ day.holidayName }}</span>
               </div>
 
@@ -153,7 +161,7 @@ interface CalendarDay {
                 <ng-container *ngIf="day.shift; else offDayBlock">
                   <div class="shift-card" [style.border-left-color]="day.shift.color">
                     <div class="shift-name-row">
-                      <span class="shift-code-tag" [style.background]="day.shift.color">
+                      <span class="shift-code-tag" [style.background]="day.shift.color" [style.color]="day.shift.color | textOn">
                         {{ day.shift.code }}
                       </span>
                       <strong>{{ day.shift.name }}</strong>
@@ -172,8 +180,9 @@ interface CalendarDay {
                   </div>
                 </ng-container>
 
+                <ng-template #unknownDay><span class="badge badge-neutral">班表待確認</span></ng-template>
                 <ng-template #offDayBlock>
-                  <div class="off-day-card">
+                  <div class="off-day-card" *ngIf="day.cell?.off_type && day.cell?.shift_id === null; else unknownDay">
                     <span class="off-title">休假</span>
                     <span class="off-sub">{{ getOffTypeLabel(day.cell?.off_type) }}</span>
                   </div>
@@ -189,13 +198,10 @@ interface CalendarDay {
         <div class="modal-content" (click)="$event.stopPropagation()">
           <div class="card-header">
             <h3>
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M16 3h5v5"></path>
-                <path d="M4 20L21 3"></path>
-              </svg>
+              <app-icon name="swap" size="20" />
               提出換班申請
             </h3>
-            <button class="btn btn-sm" (click)="closeSwapModal()">✕</button>
+            <button class="btn btn-sm" (click)="closeSwapModal()" aria-label="關閉視窗"><app-icon name="close" /></button>
           </div>
 
           <div class="swap-form-info">
@@ -211,14 +217,14 @@ interface CalendarDay {
             <div class="form-group">
               <label>想跟哪位同仁換班？ *</label>
               <select [(ngModel)]="selectedColleagueId" name="colleague" required (change)="onColleagueChange()">
-                <option [value]="null">-- 請選擇同仁 --</option>
-                <option *ngFor="let n of colleagues()" [value]="n.nurse_id">
+                <option [ngValue]="null">-- 請選擇同仁 --</option>
+                <option *ngFor="let n of colleagues()" [ngValue]="n.nurse_id">
                   {{ n.name }} (#{{ n.emp_no }} - {{ n.level }})
                 </option>
               </select>
             </div>
 
-            <div class="form-group" *ngIf="selectedColleagueId">
+            <div class="form-group" *ngIf="selectedColleagueId()">
               <label>對方的哪一天班別？ *</label>
               <select [(ngModel)]="selectedColleagueDate" name="colleagueDate" required>
                 <option value="">-- 請選擇日期班別 --</option>
@@ -226,6 +232,9 @@ interface CalendarDay {
                   {{ s.work_date }} - {{ s.shiftName }} ({{ s.shiftCode }})
                 </option>
               </select>
+              <div class="hint" *ngIf="colleagueAvailableShifts().length === 0">
+                這位同仁沒有可以跟您對調的班別 (雙方須能在對方的上班日接手，且對調後不得違反排班規則)，請改選其他同仁。
+              </div>
             </div>
 
             <div class="form-group">
@@ -239,12 +248,12 @@ interface CalendarDay {
               ></textarea>
             </div>
 
-            <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px;">
+            <div class="modal-footer">
               <button type="button" class="btn btn-secondary" (click)="closeSwapModal()">取消</button>
               <button
                 type="submit"
                 class="btn btn-primary"
-                [disabled]="!selectedColleagueId || !selectedColleagueDate || !swapReason"
+                [disabled]="!selectedColleagueId() || !selectedColleagueDate || !swapReason"
               >
                 送出申請 (待對方同意)
               </button>
@@ -261,21 +270,6 @@ interface CalendarDay {
       align-items: center;
       flex-wrap: wrap;
       gap: 16px;
-
-      h2 {
-        font-size: 1.25rem;
-        font-weight: 700;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        color: var(--text-main);
-      }
-
-      .text-muted {
-        font-size: 0.85rem;
-        color: #64748b;
-        margin-top: 4px;
-      }
 
       .month-selector {
         display: flex;
@@ -312,9 +306,6 @@ interface CalendarDay {
     }
 
     .metrics-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 14px;
       margin-bottom: 20px;
 
       .metric-card {
@@ -348,7 +339,7 @@ interface CalendarDay {
 
         .metric-label {
           font-size: 0.78rem;
-          color: #64748b;
+          color: var(--text-muted);
           margin-top: 2px;
         }
       }
@@ -373,7 +364,7 @@ interface CalendarDay {
         color: #475569;
 
         &.weekend {
-          color: #0284c7;
+          color: var(--danger-text);
         }
       }
     }
@@ -397,7 +388,7 @@ interface CalendarDay {
         }
 
         &.is-weekend {
-          background: #fcfcfd;
+          background: #f1f5fa;
         }
 
         &.is-holiday {
@@ -417,7 +408,7 @@ interface CalendarDay {
           }
 
           .holiday-pill {
-            font-size: 0.65rem;
+            font-size: 0.75rem;
             color: #be123c;
             background: #ffe4e6;
             padding: 1px 4px;
@@ -448,12 +439,12 @@ interface CalendarDay {
               font-weight: 700;
               padding: 1px 5px;
               border-radius: 3px;
-              font-size: 0.72rem;
+              font-size: 0.75rem;
             }
           }
 
           .shift-time {
-            color: #64748b;
+            color: var(--text-muted);
             margin-bottom: 2px;
           }
 
@@ -466,7 +457,7 @@ interface CalendarDay {
           .swap-btn {
             width: 100%;
             padding: 3px 6px;
-            font-size: 0.72rem;
+            font-size: 0.75rem;
           }
         }
 
@@ -481,13 +472,13 @@ interface CalendarDay {
 
           .off-title {
             font-weight: 600;
-            color: #64748b;
+            color: var(--text-muted);
             font-size: 0.82rem;
           }
 
           .off-sub {
-            font-size: 0.7rem;
-            color: #94a3b8;
+            font-size: 0.75rem;
+            color: var(--text-muted);
           }
         }
       }
@@ -505,18 +496,46 @@ interface CalendarDay {
         color: #0369a1;
       }
     }
+
+    .today-link { margin-bottom: 12px; }
+    .agenda, .agenda-weekday { display: none; }
+    @media (max-width: 1024px) {
+      .agenda { display: block; }
+      .agenda-title, .agenda-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+      .upcoming { padding: 10px; margin: 10px 0; color: #075985; background: #e0f2fe; border-radius: 8px; font-size: 14px; }
+      .agenda-row { font-size: 14px; padding: 11px 0; border-bottom: 1px solid #e2e8f0; }
+      .agenda-row:last-child { border: 0; padding-bottom: 0; }
+      .agenda-row span { color: #475569; text-align: right; }
+      .my-header { flex-direction: column; align-items: stretch; gap: 12px; }
+      .my-header .month-selector { justify-content: space-between; gap: 3px; flex-wrap: wrap; }
+      .my-header .month-selector .current-month-text { font-size: 15px; }
+      .month-selector button { padding-inline: 6px; min-height: 38px; }
+      .month-hidden, .calendar-header-grid, .calendar-days-grid .cal-day-cell.not-current-month { display: none; }
+      .agenda-weekday { display: inline; }
+      .calendar-days-grid { grid-template-columns: 1fr; }
+      .calendar-days-grid .cal-day-cell {
+        min-height: auto; display: grid; grid-template-columns: 34% 1fr; align-items: center;
+        .cal-day-top { flex-direction: column; align-items: start; }
+        .shift-card .swap-btn { min-height: 36px; }
+      }
+      .draft-notice { gap: 10px; }
+      .draft-notice h3 { font-size: 16px; }
+    }
   `],
 })
 export class MyScheduleComponent implements OnInit {
+  readonly view = inject(RosterViewService);
   private auth = inject(AuthService);
   private dataService = inject(DataService);
+  private dialog = inject(DialogService);
+  private ruleChecker = inject(RuleCheckerService);
 
-  selectedYear = 2026;
-  selectedMonth = 10;
+  readonly selectedYear = this.view.year;
+  readonly selectedMonth = this.view.month;
 
   // Swap modal
   swapTargetDay = signal<CalendarDay | null>(null);
-  selectedColleagueId: number | null = null;
+  selectedColleagueId = signal<number | null>(null);
   selectedColleagueDate = '';
   swapReason = '';
 
@@ -538,7 +557,7 @@ export class MyScheduleComponent implements OnInit {
     return (
       this.dataService
         .schedules()
-        .find((s) => s.unit_id === unit.unit_id && s.year === this.selectedYear && s.month === this.selectedMonth) ||
+        .find((s) => s.unit_id === unit.unit_id && s.year === this.selectedYear() && s.month === this.selectedMonth()) ||
       null
     );
   });
@@ -556,13 +575,56 @@ export class MyScheduleComponent implements OnInit {
       .filter((n) => n.unit_id === nurse.unit_id && n.nurse_id !== nurse.nurse_id && n.is_active);
   });
 
+  private readonly route = inject(ActivatedRoute);
+  readonly weekdays = ['週日', '週一', '週二', '週三', '週四', '週五', '週六'];
+  readonly monthOpen = signal(false);
+
   ngOnInit(): void {
-    // defaults
+    const period = this.route.snapshot.queryParamMap.get('period');
+    if (period && /^\d{4}-(0[1-9]|1[0-2])$/.test(period)) {
+      this.selectedYear.set(+period.slice(0, 4));
+      this.selectedMonth.set(+period.slice(5));
+    }
   }
 
+  private readonly publishedCells = computed(() => {
+    const nurse = this.currentNurse();
+    const ids = new Set(this.dataService.schedules()
+      .filter(s => s.unit_id === nurse?.unit_id && (s.status === 'P' || s.status === 'C'))
+      .map(s => s.schedule_id));
+    return this.dataService.scheduleCells().filter(c => c.nurse_id === nurse?.nurse_id && ids.has(c.schedule_id));
+  });
+
+  readonly week = computed(() => Array.from({ length: 7 }, (_, i) => {
+    const date = addDays(this.view.today(), i);
+    const cell = this.publishedCells().find(c => c.work_date === date);
+    const shift = this.dataService.shifts().find(s => s.shift_id === cell?.shift_id);
+    const published = this.dataService.schedules().some(s =>
+      s.unit_id === this.currentNurse()?.unit_id && s.year === +date.slice(0, 4)
+      && s.month === +date.slice(5, 7) && (s.status === 'P' || s.status === 'C'));
+    const label = cell?.shift_id === null && cell.off_type ? this.getOffTypeLabel(cell.off_type)
+      : published ? '班表待確認' : '尚未公布';
+    return { date, weekday: this.weekdays[new Date(date).getUTCDay()], shift, label };
+  }));
+
+  readonly nextShift = computed(() => {
+    const today = this.view.today();
+    const time = this.view.time();
+    const shifts = new Map(this.dataService.shifts().map(s => [s.shift_id, s]));
+    const upcoming = this.publishedCells().filter(c => c.work_date >= today && c.shift_id !== null)
+      .sort((a, b) => a.work_date.localeCompare(b.work_date));
+    for (const cell of upcoming) {
+      const shift = cell.shift_id !== null ? shifts.get(cell.shift_id) : undefined;
+      if (shift && (cell.work_date > today || shift.start_time > time)) {
+        return { date: cell.work_date, shift };
+      }
+    }
+    return null;
+  });
+
   changeMonth(delta: number): void {
-    let m = this.selectedMonth + delta;
-    let y = this.selectedYear;
+    let m = this.selectedMonth() + delta;
+    let y = this.selectedYear();
     if (m > 12) {
       m = 1;
       y++;
@@ -570,14 +632,14 @@ export class MyScheduleComponent implements OnInit {
       m = 12;
       y--;
     }
-    this.selectedYear = y;
-    this.selectedMonth = m;
+    this.selectedYear.set(y);
+    this.selectedMonth.set(m);
   }
 
   calendarDays = computed(() => {
     const days: CalendarDay[] = [];
-    const year = this.selectedYear;
-    const month = this.selectedMonth;
+    const year = this.selectedYear();
+    const month = this.selectedMonth();
 
     const firstDay = new Date(year, month - 1, 1);
     const startWeekday = firstDay.getDay(); // 0: Sun
@@ -663,7 +725,7 @@ export class MyScheduleComponent implements OnInit {
         workDays++;
         totalHours += d.shift.work_hours;
         if (d.shift.is_night) nightShifts++;
-      } else {
+      } else if (d.cell?.shift_id === null && d.cell.off_type) {
         offDays++;
       }
     }
@@ -683,13 +745,13 @@ export class MyScheduleComponent implements OnInit {
   }
 
   canRequestSwap(dateStr: string): boolean {
-    const today = new Date().toISOString().split('T')[0];
+    const today = this.view.today();
     return dateStr >= today && this.currentSchedule()?.status === 'P';
   }
 
   openSwapModal(day: CalendarDay): void {
     this.swapTargetDay.set(day);
-    this.selectedColleagueId = null;
+    this.selectedColleagueId.set(null);
     this.selectedColleagueDate = '';
     this.swapReason = '';
   }
@@ -703,16 +765,29 @@ export class MyScheduleComponent implements OnInit {
   }
 
   colleagueAvailableShifts = computed(() => {
-    const cid = this.selectedColleagueId;
+    const cid = this.selectedColleagueId();
     const sched = this.currentSchedule();
-    if (!cid || !sched) return [];
+    const nurse = this.currentNurse();
+    const myDate = this.swapTargetDay()?.dateStr;
+    if (!cid || !sched || !nurse || !myDate) return [];
 
     const shifts = this.dataService.shifts();
-    const today = new Date().toISOString().split('T')[0];
+    const today = this.view.today();
 
-    const colleagueCells = this.dataService
-      .scheduleCells()
-      .filter((c) => c.schedule_id === sched.schedule_id && c.nurse_id === cid && c.shift_id !== null && c.work_date >= today);
+    const colleagueCells = this.dataService.scheduleCells().filter(
+      (c) =>
+        c.schedule_id === sched.schedule_id &&
+        c.nurse_id === cid &&
+        c.shift_id !== null &&
+        c.work_date >= today &&
+        this.ruleChecker.getSwapProblem({
+          schedule_id: sched.schedule_id,
+          requester_id: nurse.nurse_id,
+          requester_date: myDate,
+          target_id: cid,
+          target_date: c.work_date,
+        }) === null
+    );
 
     return colleagueCells.map((c) => {
       const shift = shifts.find((s) => s.shift_id === c.shift_id);
@@ -729,19 +804,25 @@ export class MyScheduleComponent implements OnInit {
     const nurse = this.currentNurse();
     const sched = this.currentSchedule();
     const targetDay = this.swapTargetDay();
-    if (!nurse || !sched || !targetDay || !this.selectedColleagueId || !this.selectedColleagueDate) return;
+    const colleagueId = this.selectedColleagueId();
+    if (!nurse || !sched || !targetDay || !colleagueId || !this.selectedColleagueDate) return;
 
+    if (!this.canRequestSwap(targetDay.dateStr) ||
+        !this.colleagueAvailableShifts().some(c => c.work_date === this.selectedColleagueDate)) {
+      this.dialog.alert('可換班日期已變動，請重新選擇。');
+      return;
+    }
     this.dataService.addSwapRequest({
       schedule_id: sched.schedule_id,
       requester_id: nurse.nurse_id,
       requester_date: targetDay.dateStr,
-      target_id: this.selectedColleagueId,
+      target_id: colleagueId,
       target_date: this.selectedColleagueDate,
       reason: this.swapReason,
       status: 'P', // 待對方同意
     });
 
-    alert('換班申請已送出！請等待對方同仁於換班專區點擊「同意」，護理長核准後即生效對調。');
+    this.dialog.toast('換班申請已送出。對方在「換班管理」同意，並由護理長核准後，班表就會對調。');
     this.closeSwapModal();
   }
 }

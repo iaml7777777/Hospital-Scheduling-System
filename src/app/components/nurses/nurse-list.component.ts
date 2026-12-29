@@ -1,13 +1,18 @@
+import { RosterViewService } from '../../services/roster-view.service';
+import { IconComponent } from '../icon/icon.component';
 import { Component, inject, computed, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { DataService } from '../../services/data.service';
+import { DialogService } from '../../services/dialog.service';
 import { AuthService } from '../../services/auth.service';
+import { RuleCheckerService } from '../../services/rule-checker.service';
 import {
   Nurse,
   NurseLevel,
   EmploymentType,
   NurseProtection,
+  ProtectionType,
   Preference,
   PrefType,
 } from '../../models/schedule.models';
@@ -15,31 +20,26 @@ import {
 @Component({
   selector: 'app-nurse-list',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [IconComponent, CommonModule, FormsModule],
   template: `
     <div class="page-container">
       <div class="card" style="margin-bottom: 20px;">
         <div class="header-action-row">
           <div>
-            <h2>
-              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-                <circle cx="9" cy="7" r="4"></circle>
-                <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
-                <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
-              </svg>
-              護理人員資料與偏好維護 (UI-08, UI-08a)
+            <h2 class="page-heading">
+              <app-icon name="staff" size="22" />
+              護理人員資料與偏好維護
             </h2>
-            <p class="subtitle" style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">
+            <p class="page-desc">
               維護同仁基本資格（資深帶班、可值夜、在職狀態）、勞基法特殊保護期間（妊娠/哺乳）及個人排班偏好。
             </p>
           </div>
 
           <div class="header-controls">
             <select [(ngModel)]="selectedUnitId" [disabled]="!auth.isAdmin()">
-              <option *ngFor="let u of units()" [value]="u.unit_id">{{ u.code }} - {{ u.name }}</option>
+              <option *ngFor="let u of units()" [ngValue]="u.unit_id">{{ u.code }} - {{ u.name }}</option>
             </select>
-            <button class="btn btn-primary" (click)="openCreateModal()">+ 新增護理人員</button>
+            <button class="btn btn-primary" (click)="openCreateModal()"><app-icon name="plus" /> 新增護理人員</button>
           </div>
         </div>
       </div>
@@ -52,60 +52,47 @@ import {
         </div>
 
         <div class="table-responsive">
-          <table class="data-table">
+          <table class="data-table card-table nurse-table">
             <thead>
               <tr>
-                <th>員工編號</th>
-                <th>姓名</th>
-                <th>性別</th>
+                <th>同仁</th>
                 <th>層級</th>
-                <th>聘用型態</th>
                 <th>帶班資格</th>
                 <th>值夜限制</th>
                 <th>保護期間</th>
                 <th>月工時/應休</th>
-                <th>每週換班同意</th>
+                <th title="同意每週更換班次超過一次">每週換班同意</th>
                 <th>狀態</th>
                 <th>操作</th>
               </tr>
             </thead>
             <tbody>
               <tr *ngFor="let n of unitNurses()">
-                <td><strong>#{{ n.emp_no }}</strong></td>
-                <td>{{ n.name }}</td>
-                <td>{{ n.sex === 'M' ? '男' : '女' }}</td>
-                <td><span class="badge badge-neutral">{{ n.level }}</span></td>
-                <td>{{ n.employment_type === 'F' ? '全職' : '兼職' }}</td>
-                <td>
-                  <span class="badge" [ngClass]="n.can_lead ? 'badge-primary' : 'badge-neutral'">
-                    {{ n.can_lead ? '資深帶班' : '一般' }}
-                  </span>
+                <td class="card-title">
+                  <strong>{{ n.name }}</strong>
+                  <div class="nurse-sub">
+                    #{{ n.emp_no }}・{{ n.sex === 'M' ? '男' : '女' }}・{{ n.employment_type === 'F' ? '全職' : '兼職' }}
+                  </div>
                 </td>
-                <td>
-                  <span class="badge" [ngClass]="n.can_night ? 'badge-success' : 'badge-danger'">
-                    {{ n.can_night ? '可值夜' : '不可排夜班' }}
-                  </span>
+                <td data-label="層級">{{ n.level }}</td>
+                <td data-label="帶班資格">
+                  <span [class]="n.can_lead ? 'badge badge-primary' : ''">{{ n.can_lead ? '資深帶班' : '一般' }}</span>
                 </td>
-                <td>
+                <td data-label="值夜限制">
+                  <span [class]="n.can_night ? '' : 'badge badge-warning'">{{ n.can_night ? '可值夜' : '不可排夜班' }}</span>
+                </td>
+                <td data-label="保護期間">
                   <span *ngIf="getProtectionLabel(n.nurse_id) as pLabel" class="badge badge-purple">
                     {{ pLabel }}
                   </span>
-                  <span *ngIf="!getProtectionLabel(n.nurse_id)" style="color: #94a3b8; font-size: 0.8rem;">-</span>
+                  <span *ngIf="!getProtectionLabel(n.nurse_id)" style="color: var(--text-muted);">－</span>
                 </td>
-                <td style="font-size: 0.82rem;">
-                  {{ n.max_month_hours }}h / {{ n.monthly_off_days }}休
+                <td data-label="月工時/應休">{{ n.max_month_hours }}h / {{ n.monthly_off_days }}休</td>
+                <td data-label="每週換班同意">{{ n.shift_change_consent ? '已同意' : '未同意' }}</td>
+                <td data-label="狀態">
+                  <span [class]="n.is_active ? '' : 'badge badge-neutral'">{{ n.is_active ? '在職' : '離職' }}</span>
                 </td>
-                <td>
-                  <span class="badge" [ngClass]="n.shift_change_consent ? 'badge-success' : 'badge-neutral'">
-                    {{ n.shift_change_consent ? '已同意(>1次/週)' : '未同意' }}
-                  </span>
-                </td>
-                <td>
-                  <span class="badge" [ngClass]="n.is_active ? 'badge-success' : 'badge-danger'">
-                    {{ n.is_active ? '在職' : '離職' }}
-                  </span>
-                </td>
-                <td>
+                <td data-label="操作">
                   <button class="btn btn-outline-primary btn-sm" (click)="openEditModal(n)">
                     編輯 / 偏好
                   </button>
@@ -120,8 +107,8 @@ import {
       <div class="modal-overlay" *ngIf="editingNurse()" (click)="closeEditModal()">
         <div class="modal-content nurse-edit-modal" (click)="$event.stopPropagation()">
           <div class="card-header">
-            <h3>{{ isCreating ? '新增護理人員' : '編輯同仁資料與個人排班偏好 (UI-08a)' }}</h3>
-            <button class="btn btn-sm" (click)="closeEditModal()">✕</button>
+            <h3>{{ isCreating ? '新增護理人員' : '編輯同仁資料與個人排班偏好' }}</h3>
+            <button class="btn btn-sm" (click)="closeEditModal()" aria-label="關閉視窗"><app-icon name="close" /></button>
           </div>
 
           <form (ngSubmit)="saveNurse()">
@@ -187,7 +174,11 @@ import {
                   </div>
                 </div>
 
-                <h4 class="section-title" style="margin-top: 14px;">排班授權與勞基法同意</h4>
+              </div>
+
+              <!-- Right Column: Authorizations & Legal Protection -->
+              <div class="edit-col">
+                <h4 class="section-title">排班授權與勞基法同意</h4>
                 <div class="checkbox-group">
                   <label class="check-item">
                     <input type="checkbox" [(ngModel)]="currentForm.can_lead" name="can_lead" />
@@ -208,7 +199,7 @@ import {
                 </div>
 
                 <!-- Legal Protection Period (FR-36) -->
-                <h4 class="section-title" style="margin-top: 14px;">母性健康與夜間工作保護 (FR-36)</h4>
+                <h4 class="section-title" style="margin-top: 14px;">母性健康與夜間工作保護</h4>
                 <div class="protection-box">
                   <div class="form-row">
                     <div class="form-group flex-1">
@@ -217,7 +208,7 @@ import {
                         <option value="NONE">無保護限制</option>
                         <option value="P">妊娠期間 (懷孕禁止夜間工作)</option>
                         <option value="B">哺乳期間 (產後一年內禁止夜間)</option>
-                        <option value="H">健康/正當理由申報不宜夜間</option>
+                        <option value="H">健康/正當理由申報不宜夜間 (不得強制夜間工作)</option>
                       </select>
                     </div>
                   </div>
@@ -234,9 +225,9 @@ import {
                 </div>
               </div>
 
-              <!-- Right Column: Personal Scheduling Preferences (FR-15) -->
-              <div class="edit-col">
-                <h4 class="section-title">個人排班偏好設定 (FR-15)</h4>
+              <!-- Personal Scheduling Preferences (FR-15) -->
+              <div class="edit-col pref-section">
+                <h4 class="section-title">個人排班偏好設定</h4>
                 <p class="section-subtitle">
                   可設定固定班別、不排特定班別或固定星期幾休假，排班引擎將列入加權最佳化考量。
                 </p>
@@ -245,23 +236,23 @@ import {
                   <div class="pref-item-card" *ngFor="let p of nursePrefs; let idx = index">
                     <div class="pref-item-header">
                       <span class="badge badge-primary">偏好 #{{ idx + 1 }}</span>
-                      <button type="button" class="btn btn-sm btn-danger" (click)="removePref(idx)">✕ 刪除</button>
+                      <button type="button" class="btn btn-sm btn-remove" (click)="removePref(idx)"><app-icon name="close" /> 刪除</button>
                     </div>
 
                     <div class="form-row">
                       <div class="form-group flex-1">
                         <label>偏好類型</label>
                         <select [(ngModel)]="p.pref_type" [name]="'pref_type_' + idx">
-                          <option value="F">F - 固定班別</option>
-                          <option value="X">X - 不排此班</option>
-                          <option value="O">O - 固定星期休</option>
+                          <option value="F">固定班別</option>
+                          <option value="X">不排此班</option>
+                          <option value="O">固定星期休</option>
                         </select>
                       </div>
 
                       <div class="form-group flex-1" *ngIf="p.pref_type !== 'O'">
                         <label>對應班別</label>
                         <select [(ngModel)]="p.shift_id" [name]="'shift_' + idx">
-                          <option *ngFor="let s of unitShifts()" [value]="s.shift_id">
+                          <option *ngFor="let s of unitShifts()" [ngValue]="s.shift_id">
                             {{ s.code }} ({{ s.name }})
                           </option>
                         </select>
@@ -272,14 +263,14 @@ import {
                       <div class="form-group flex-1">
                         <label>適用星期</label>
                         <select [(ngModel)]="p.weekday" [name]="'weekday_' + idx">
-                          <option [value]="null">每天 (不限星期)</option>
-                          <option [value]="0">每週日</option>
-                          <option [value]="1">每週一</option>
-                          <option [value]="2">每週二</option>
-                          <option [value]="3">每週三</option>
-                          <option [value]="4">每週四</option>
-                          <option [value]="5">每週五</option>
-                          <option [value]="6">每週六</option>
+                          <option [ngValue]="null">每天 (不限星期)</option>
+                          <option [ngValue]="0">每週日</option>
+                          <option [ngValue]="1">每週一</option>
+                          <option [ngValue]="2">每週二</option>
+                          <option [ngValue]="3">每週三</option>
+                          <option [ngValue]="4">每週四</option>
+                          <option [ngValue]="5">每週五</option>
+                          <option [ngValue]="6">每週六</option>
                         </select>
                       </div>
                       <div class="form-group flex-1">
@@ -288,15 +279,15 @@ import {
                       </div>
                     </div>
                   </div>
-
-                  <button type="button" class="btn btn-outline-primary btn-sm" (click)="addPref()">
-                    + 新增一項偏好設定
-                  </button>
                 </div>
+
+                <button type="button" class="btn btn-outline-primary btn-sm" (click)="addPref()">
+                  <app-icon name="plus" /> 新增一項偏好設定
+                </button>
               </div>
             </div>
 
-            <div class="modal-footer" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px;">
+            <div class="modal-footer">
               <button type="button" class="btn btn-secondary" (click)="closeEditModal()">取消</button>
               <button type="submit" class="btn btn-primary">儲存人員資料與偏好</button>
             </div>
@@ -313,28 +304,15 @@ import {
       flex-wrap: wrap;
       gap: 16px;
 
-      h2 {
-        font-size: 1.25rem;
-        font-weight: 700;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-      }
-
       .header-controls {
         display: flex;
         gap: 10px;
         align-items: center;
-
-        select {
-          padding: 6px 12px;
-          border-radius: 6px;
-          border: 1px solid var(--border-color);
-          background: #fff;
-          font-size: 0.88rem;
-        }
       }
     }
+
+    .nurse-table th, .nurse-table td { white-space: nowrap; }
+    .nurse-sub { font-size: 0.75rem; color: var(--text-muted); }
 
     .nurse-edit-modal {
       max-width: 900px;
@@ -343,7 +321,10 @@ import {
     .edit-modal-layout {
       display: grid;
       grid-template-columns: 1fr 1fr;
-      gap: 24px;
+      gap: 16px 24px;
+
+      > * { min-width: 0; }
+      .pref-section { grid-column: 1 / -1; }
     }
 
     .section-title {
@@ -357,7 +338,7 @@ import {
 
     .section-subtitle {
       font-size: 0.78rem;
-      color: #64748b;
+      color: var(--text-muted);
       margin-bottom: 14px;
     }
 
@@ -394,9 +375,11 @@ import {
     }
 
     .pref-list {
-      display: flex;
-      flex-direction: column;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
       gap: 12px;
+
+      &:not(:empty) { margin-bottom: 12px; }
 
       .pref-item-card {
         background: #f8fafc;
@@ -412,13 +395,22 @@ import {
         }
       }
     }
+    @media(max-width: 800px) {
+      .header-action-row, .header-controls, .form-row { flex-wrap: wrap; gap: 10px; }
+      .header-controls select { max-width: 100%; }
+      .edit-modal-layout { grid-template-columns: minmax(0, 1fr); }
+      .form-row > * { min-width: min(220px, 100%); }
+    }
   `],
 })
 export class NurseListComponent {
+  readonly view = inject(RosterViewService);
   auth = inject(AuthService);
   private dataService = inject(DataService);
+  private dialog = inject(DialogService);
+  private ruleChecker = inject(RuleCheckerService);
 
-  selectedUnitId = 1;
+  readonly selectedUnitId = this.view.unitId;
   isCreating = false;
   editingNurse = signal<Nurse | null>(null);
 
@@ -433,10 +425,10 @@ export class NurseListComponent {
 
   units = computed(() => this.dataService.units());
   unitNurses = computed(() =>
-    this.dataService.nurses().filter((n) => n.unit_id === this.selectedUnitId)
+    this.dataService.nurses().filter((n) => n.unit_id === this.selectedUnitId())
   );
   unitShifts = computed(() =>
-    this.dataService.shifts().filter((s) => s.unit_id === this.selectedUnitId && s.is_active)
+    this.dataService.shifts().filter((s) => s.unit_id === this.selectedUnitId() && s.is_active)
   );
 
   getProtectionLabel(nurseId: number): string | null {
@@ -450,7 +442,7 @@ export class NurseListComponent {
   openCreateModal(): void {
     this.isCreating = true;
     this.currentForm = {
-      unit_id: this.selectedUnitId,
+      unit_id: this.selectedUnitId(),
       emp_no: `N${1000 + this.unitNurses().length + 1}`,
       name: '',
       sex: 'F',
@@ -458,7 +450,7 @@ export class NurseListComponent {
       employment_type: 'F',
       can_lead: false,
       can_night: true,
-      max_month_hours: 184,
+      max_month_hours: this.defaultMonthHours(),
       monthly_off_days: 8,
       is_active: true,
       shift_change_consent: false,
@@ -473,9 +465,10 @@ export class NurseListComponent {
     this.currentForm = { ...nurse };
 
     // Load preferences
-    this.nursePrefs = JSON.parse(
-      JSON.stringify(this.dataService.preferences().filter((p) => p.nurse_id === nurse.nurse_id))
-    );
+    this.nursePrefs = this.dataService
+      .preferences()
+      .filter((p) => p.nurse_id === nurse.nurse_id)
+      .map((p) => ({ ...p, weekday: p.weekday ?? null }));
 
     // Load protection
     const p = this.dataService.nurseProtections().find((pt) => pt.nurse_id === nurse.nurse_id);
@@ -496,10 +489,16 @@ export class NurseListComponent {
     this.editingNurse.set(null);
   }
 
-  checkZeroHours(): void {
+  /** 系統設定的「全職員工月工時上限」 */
+  private defaultMonthHours(): number {
+    return this.ruleChecker.getParamMap().default_max_month_hours;
+  }
+
+  async checkZeroHours(): Promise<void> {
     if (!this.currentForm.max_month_hours || this.currentForm.max_month_hours <= 0) {
-      alert('月工時上限不得為 0，系統已自動調整回法定基準 184 小時！');
-      this.currentForm.max_month_hours = 184;
+      const hours = this.defaultMonthHours();
+      this.currentForm.max_month_hours = hours;
+      await this.dialog.alert(`月工時上限不得為 0，已改為全院預設的 ${hours} 小時！`);
     }
   }
 
@@ -519,13 +518,19 @@ export class NurseListComponent {
     this.nursePrefs.splice(index, 1);
   }
 
-  saveNurse(): void {
+  async saveNurse(): Promise<void> {
     if (!this.currentForm.name || !this.currentForm.emp_no) {
-      alert('請填妥員工編號與姓名！');
+      this.dialog.alert('請填妥員工編號與姓名！');
       return;
     }
 
-    this.checkZeroHours();
+    const { type, startDate, endDate } = this.protectionForm;
+    if (type !== 'NONE' && (!startDate || !endDate || startDate > endDate)) {
+      this.dialog.alert('請填寫夜間保護的起日與訖日，且訖日不可早於起日，尚未儲存！');
+      return;
+    }
+
+    await this.checkZeroHours();
 
     let nurseId = this.currentForm.nurse_id;
     if (this.isCreating) {
@@ -536,8 +541,9 @@ export class NurseListComponent {
     }
 
     const savedNurse: Nurse = {
+      ...this.currentForm, // 保留表單上沒有的欄位 (到職日、離職日、備註、約定工時)
       nurse_id: nurseId!,
-      unit_id: this.currentForm.unit_id || this.selectedUnitId,
+      unit_id: this.currentForm.unit_id || this.selectedUnitId(),
       emp_no: this.currentForm.emp_no!,
       name: this.currentForm.name!,
       sex: this.currentForm.sex || 'F',
@@ -545,7 +551,7 @@ export class NurseListComponent {
       employment_type: this.currentForm.employment_type || 'F',
       can_lead: !!this.currentForm.can_lead,
       can_night: !!this.currentForm.can_night,
-      max_month_hours: this.currentForm.max_month_hours || 184,
+      max_month_hours: this.currentForm.max_month_hours!, // checkZeroHours 已補上預設值
       monthly_off_days: this.currentForm.monthly_off_days || 8,
       is_active: this.currentForm.is_active ?? true,
       phone: this.currentForm.phone,
@@ -559,14 +565,14 @@ export class NurseListComponent {
     this.dataService.savePreferences(nurseId!, validPrefs);
 
     // Save protections
-    if (this.protectionForm.type !== 'NONE') {
+    if (type !== 'NONE') {
       const p: NurseProtection = {
         protection_id: Date.now(),
         nurse_id: nurseId!,
-        protection_type: this.protectionForm.type as any,
-        start_date: this.protectionForm.startDate || '2026-01-01',
-        end_date: this.protectionForm.endDate || '2026-12-31',
-        note: '母性健康保護紀錄',
+        protection_type: type as ProtectionType,
+        start_date: startDate,
+        end_date: endDate,
+        note: type === 'H' ? '本人申報不宜夜間工作' : '母性健康保護紀錄',
       };
       this.dataService.saveProtections(nurseId!, [p]);
     } else {

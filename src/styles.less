@@ -11,7 +11,7 @@
   --bg-main: #f8fafc;
   --bg-card: #ffffff;
   --text-main: #0f172a;
-  --text-muted: #64748b;
+  --text-muted: #475569;
   --border-color: #e2e8f0;
   --border-hover: #cbd5e1;
   --danger: #ef4444;
@@ -22,6 +22,13 @@
   --success-light: #d1fae5;
   --purple: #8b5cf6;
   --purple-light: #ede9fe;
+  /* 文字用的深色版本，在白底與淺色底上都清楚 */
+  --primary-text: #0369a1;
+  --danger-text: #b91c1c;
+  --success-text: #047857;
+  /* 班表的週末與假日底色 */
+  --weekend: #e4ebf5;
+  --holiday: #ffe4e6;
 }
 
 * {
@@ -52,9 +59,23 @@ button {
   transition: all 0.2s ease;
 }
 
-input, select, textarea {
+/* 輸入框與下拉選單：全站同一種外觀，高度與按鈕相同 */
+input:where(:not([type="checkbox"], [type="radio"], [type="color"])), select, textarea {
+  min-height: 36px;
+  padding: 6px 10px;
   font-family: inherit;
+  font-size: 0.875rem;
+  color: var(--text-main);
+  background: #fff;
+  border: 1px solid var(--border-hover);
+  border-radius: 6px;
   outline: none;
+  transition: border-color 0.2s;
+
+  &:focus {
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+  }
 }
 
 /* Layout Utilities */
@@ -92,10 +113,33 @@ input, select, textarea {
 }
 
 .page-container {
+  position: relative;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
   padding: 24px;
+}
+
+/* 頁面標題與說明：每一頁相同 */
+.page-heading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.page-desc {
+  margin-top: 4px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
+}
+
+.section-desc {
+  margin-bottom: 16px;
+  font-size: 0.875rem;
+  color: var(--text-muted);
 }
 
 /* Card Component */
@@ -132,9 +176,11 @@ input, select, textarea {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 8px 16px;
+  min-height: 36px;
+  padding: 6px 16px;
   font-size: 0.875rem;
   font-weight: 500;
+  border: 1px solid transparent;
   border-radius: 8px;
   transition: all 0.15s ease;
   white-space: nowrap;
@@ -157,47 +203,59 @@ input, select, textarea {
 .btn-secondary {
   background: #f1f5f9;
   color: #334155;
-  border: 1px solid var(--border-color);
+  border-color: var(--border-hover);
   &:hover:not(:disabled) {
     background: #e2e8f0;
   }
 }
 
 .btn-success {
-  background: var(--success);
+  background: #047857;
   color: #fff;
   &:hover:not(:disabled) {
-    background: #059669;
+    background: #065f46;
   }
 }
 
 .btn-danger {
-  background: var(--danger);
+  background: #dc2626;
   color: #fff;
   &:hover:not(:disabled) {
-    background: #dc2626;
+    background: #b91c1c;
+  }
+}
+
+/* 清單中每一列都有的刪除按鈕：平常不搶眼，指到才變紅 */
+.btn-remove {
+  color: var(--text-muted);
+  border-color: var(--border-hover);
+  &:hover:not(:disabled) {
+    color: var(--danger-text);
+    background: var(--danger-light);
+    border-color: #fca5a5;
   }
 }
 
 .btn-warning {
-  background: var(--warning);
+  background: #b45309;
   color: #fff;
   &:hover:not(:disabled) {
-    background: #d97706;
+    background: #92400e;
   }
 }
 
 .btn-outline-primary {
-  border: 1px solid var(--primary);
-  color: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-text);
   &:hover:not(:disabled) {
     background: var(--primary-light);
   }
 }
 
 .btn-sm {
-  padding: 5px 10px;
-  font-size: 0.8rem;
+  min-height: 30px;
+  padding: 4px 10px;
+  font-size: 0.8125rem;
 }
 
 /* Form inputs */
@@ -212,21 +270,7 @@ input, select, textarea {
     margin-bottom: 6px;
   }
 
-  input, select, textarea {
-    width: 100%;
-    padding: 8px 12px;
-    font-size: 0.9rem;
-    border: 1px solid var(--border-color);
-    border-radius: 6px;
-    background: #fff;
-    color: var(--text-main);
-    transition: border-color 0.2s;
-
-    &:focus {
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
-    }
-  }
+  input:not([type="radio"]):not([type="checkbox"]), select, textarea { width: 100%; }
 
   .hint {
     font-size: 0.75rem;
@@ -246,7 +290,7 @@ input, select, textarea {
   border-radius: 9999px;
 }
 
-.badge-primary { background: var(--primary-light); color: var(--primary); }
+.badge-primary { background: var(--primary-light); color: var(--primary-text); }
 .badge-success { background: var(--success-light); color: #065f46; }
 .badge-warning { background: var(--warning-light); color: #92400e; }
 .badge-danger { background: var(--danger-light); color: #991b1b; }
@@ -274,6 +318,11 @@ input, select, textarea {
   tbody tr:hover {
     background-color: #f8fafc;
   }
+
+  /* 姓名、班別名稱與標籤不從中間折斷 */
+  td strong, .badge { white-space: nowrap; }
+
+  .empty-row { padding: 30px; text-align: center; color: var(--text-muted); }
 }
 
 /* Matrix Table Specific for Schedule Grid */
@@ -330,13 +379,12 @@ input, select, textarea {
   }
 
   /* Weekend & Holiday Columns */
-  .col-weekend {
-    background-color: #f8fafc;
-  }
+  .col-weekend { background-color: var(--weekend); }
+  .col-holiday { background-color: var(--holiday) !important; }
+  thead .col-weekend, thead .col-holiday { color: var(--danger-text); }
 
-  .col-holiday {
-    background-color: #fff1f2 !important; /* Soft rose */
-  }
+  /* 從檢核清單點過來的位置 */
+  .located { outline: 3px solid #1d4ed8; outline-offset: -2px; }
 
   /* Grid Cell States */
   .grid-cell {
@@ -352,20 +400,20 @@ input, select, textarea {
       z-index: 2;
     }
 
+    &.located { z-index: 4; }
+
     &.has-violation {
       box-shadow: inset 0 0 0 2px var(--danger);
       background-color: #fef2f2 !important;
     }
 
-    .cell-pin-dot {
-      position: absolute;
-      top: 2px;
-      right: 2px;
-      width: 6px;
-      height: 6px;
-      border-radius: 50%;
-      background-color: var(--purple);
+    .cell-marker {
+      position: absolute; top: 0; display: inline-flex; border-radius: 50%; background: white;
+      &.pinned { right: 0; color: #6d28d9; }
+      &.conflict { left: 0; color: #b91c1c; }
     }
+    &:has(.cell-marker) { padding-top: 15px; }
+    &:focus-visible { outline: 2px solid #075985; outline-offset: -3px; }
   }
 
   .shift-badge {
@@ -378,14 +426,55 @@ input, select, textarea {
     min-width: 28px;
   }
 
-  .off-badge {
-    display: inline-block;
-    padding: 3px 6px;
-    border-radius: 4px;
-    background: #e2e8f0;
-    color: #64748b;
-    font-size: 0.75rem;
+}
+
+/* 休假格：底色比班別淡，讓上班的格子先被看到 */
+.off-badge {
+  display: inline-block;
+  min-width: 22px;
+  padding: 3px 0;
+  border-radius: 4px;
+  background: #f1f5f9;
+  color: #475569;
+  font-size: 0.75rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+/* 月班表：日期欄盡量縮窄，1280px 寬的螢幕也能看完整個月 */
+.schedule-matrix.month-grid {
+  th, td { min-width: 0; padding: 2px 1px; }
+  .staffing-stat-row td { padding: 3px 0; }
+
+  .sticky-col {
+    width: 122px;
+    min-width: 122px;
+    padding: 2px 4px 2px 8px;
   }
+
+  .sum-col { width: 32px; font-size: 0.75rem; white-space: nowrap; }
+
+  .shift-badge, .off-badge {
+    width: 100%;
+    min-width: 0;
+    max-width: 28px;
+    padding: 3px 0;
+  }
+}
+
+/* 寬螢幕由整頁捲動，只有一條直向捲軸，日期列會停在上方 */
+@media (min-width: 1280px) {
+  .month-grid-card { min-width: min-content; }
+  .matrix-container.month-grid-container { overflow: visible; max-height: none; }
+  /* 抵銷 .page-container 的 24px 內距，捲動時才會貼齊邊緣 */
+  .schedule-matrix.month-grid {
+    thead th { top: -24px; }
+    .sticky-col { left: -24px; }
+  }
+}
+/* 較窄的畫面在班表內左右滑動；人數不多時不會出現第二條直向捲軸 */
+@media (max-width: 1279px) {
+  .matrix-container.month-grid-container { max-height: calc(100vh - 100px); }
 }
 
 /* Modal Overlay */
@@ -408,10 +497,108 @@ input, select, textarea {
   max-width: 540px;
   max-height: 90vh;
   overflow-y: auto;
-  padding: 24px;
+  --modal-padding: 24px;
+  padding: var(--modal-padding);
+}
+
+/* 視窗的按鈕列固定在底部，內容再長也看得到；負值用來抵銷視窗的內距 */
+.modal-footer {
+  position: sticky;
+  bottom: calc(-1 * var(--modal-padding));
+  z-index: 2;
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin: 20px calc(-1 * var(--modal-padding)) calc(-1 * var(--modal-padding));
+  padding: 14px var(--modal-padding);
+  background: #fff;
+  border-top: 1px solid var(--border-color);
 }
 
 @keyframes fadeIn {
   from { opacity: 0; }
   to { opacity: 1; }
+}
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid #0369a1; outline-offset: 2px;
+}
+.form-group input:is([type="checkbox"], [type="radio"]) {
+  flex: none; width: 16px; height: 16px; accent-color: #0369a1;
+}
+.table-responsive { max-width: 100%; overflow-x: auto; }
+.card > .data-table { display: block; overflow-x: auto; }
+@media (min-width: 1025px) {
+  .card > .data-table { display: table; }
+  .request-table th:first-child, .request-table td:nth-child(2), .request-table .badge, .request-table .btn { white-space: nowrap; }
+  .request-table td, .request-table th { padding-inline: 10px; }
+}
+.metrics-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+@media (max-width: 1240px) {
+  .page-container .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+}
+@media (max-width: 1024px) {
+  .app-container { height: 100dvh; }
+  .app-container:has(.bottom-nav) .main-content-wrapper { padding-bottom: calc(65px + env(safe-area-inset-bottom)); }
+  .page-container { padding: 14px; }
+  .page-container .card { margin-bottom: 14px; padding: 16px; }
+  .page-container h2 { font-size: 1.15rem; }
+  .page-container h3 { font-size: 1rem; }
+  .card-header { flex-wrap: wrap; gap: 10px; }
+  .modal-content { max-width: calc(100vw - 24px); --modal-padding: 16px; max-height: 92dvh; }
+  /* 觸控螢幕需要較大的點按範圍 */
+  .btn, select, input:where(:not([type="checkbox"], [type="radio"], [type="color"])) { min-height: 40px; }
+  .btn-sm { min-height: 36px; }
+  .data-table:not(.request-table) th { white-space: nowrap; }
+  .schedule-matrix.month-grid .grid-cell { min-width: 34px; }
+  /* 欄位多的表格改成卡片，不必左右滑動；欄位名稱來自 data-label */
+  .card-table {
+    display: block;
+    thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 12px; }
+    tr {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 8px; align-content: start;
+      padding: 12px; border: 1px solid var(--border-color); border-radius: 10px;
+    }
+    td {
+      display: block; padding: 0; border: 0;
+      &::before { content: attr(data-label); display: block; font-size: 0.75rem; color: var(--text-muted); }
+      &.card-title { grid-column: 1 / -1; order: -1; font-size: 1rem; &::before { display: none; } }
+    }
+  }
+  .request-table {
+    display: block;
+    thead { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+    tbody { display: grid; gap: 12px; }
+    tr { display: block; border-radius: 10px; border: 1px solid var(--border-color); overflow: hidden; }
+    td { display: block; padding: 10px; }
+    td[data-label] {
+      display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 0 5px; align-items: start;
+      overflow-wrap: anywhere;
+      &::before { content: attr(data-label); color: #475569; font-size: 13px; grid-row: 1 / span 5; }
+      > * { grid-column: 2; min-width: 0; }
+      .badge { justify-self: start; }
+      .action-btn-group { flex-wrap: wrap; }
+      .btn { min-height: 38px; }
+    }
+    td:last-child { border: none; }
+    td[data-label]:last-child:not(:has(button)) { display: none; }
+  }
+}
+@media (max-width: 620px) {
+  .page-container { padding: 10px; }
+  .page-container .card { padding: 13px; }
+  .app-container .page-container .metrics-grid .metric-card {
+    padding: 11px; gap: 8px;
+    .metric-icon { width: 32px; height: 36px; flex: none; }
+    .metric-value { font-size: 1.02rem; }
+    .metric-label { font-size: .75rem; }
+  }
+  .page-container .badge { max-width: 100%; }
+  .page-container .metric-info { min-width: 0; }
+  .form-group input, .form-group select, .form-group textarea { min-width: 0; }
 }

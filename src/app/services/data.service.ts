@@ -17,10 +17,33 @@ import {
   Holiday,
   HolidayShift,
   SystemParam,
-  LegalLimit,
 } from '../models/schedule.models';
+import { OFFICIAL_HOLIDAYS } from './official-holidays';
 
 const STORAGE_PREFIX = 'hospital_sched_';
+
+/** 舊版下拉選單會把編號與星期存成文字 (例如 "4"、"null")，讀取時轉回原本的型別 */
+function restoreNumericIds(key: string, value: unknown): unknown {
+  if (typeof value !== 'string' || !(key.endsWith('_id') || key === 'weekday')) return value;
+  if (value === 'null') return null;
+  return /^\d+$/.test(value) ? Number(value) : value;
+}
+
+/**
+ * 舊版也會把年月存成文字，讓班表在其他頁面找不到。這裡轉回數字；
+ * 若同單位同月份已有正常的班表，就保留原樣，避免同一個月出現兩份。
+ */
+function restoreScheduleMonths(schedules: Schedule[]): Schedule[] {
+  const keyOf = (s: Schedule) => `${s.unit_id}_${Number(s.year)}_${Number(s.month)}`;
+  const isBroken = (s: Schedule) => typeof s.year !== 'number' || typeof s.month !== 'number';
+  const taken = new Set(schedules.filter((s) => !isBroken(s)).map(keyOf));
+
+  return schedules.map((s) => {
+    if (!isBroken(s) || taken.has(keyOf(s))) return s;
+    taken.add(keyOf(s));
+    return { ...s, year: Number(s.year), month: Number(s.month) };
+  });
+}
 
 @Injectable({
   providedIn: 'root',
@@ -43,7 +66,6 @@ export class DataService {
   readonly holidays = signal<Holiday[]>([]);
   readonly holidayShifts = signal<HolidayShift[]>([]);
   readonly systemParams = signal<SystemParam[]>([]);
-  readonly legalLimits = signal<LegalLimit[]>([]);
   readonly userAccounts = signal<UserAccount[]>([]);
 
   constructor() {
@@ -68,14 +90,13 @@ export class DataService {
     this.preferences.set(this.getItem('preferences', this.defaultPreferences()));
     this.fixedWeeklySchedules.set(this.getItem('fixedWeeklySchedules', []));
     this.leaveRequests.set(this.getItem('leaveRequests', this.defaultLeaveRequests()));
-    this.schedules.set(this.getItem('schedules', []));
+    this.schedules.set(restoreScheduleMonths(this.getItem('schedules', [])));
     this.scheduleCells.set(this.getItem('scheduleCells', []));
     this.violations.set(this.getItem('violations', []));
     this.swapRequests.set(this.getItem('swapRequests', this.defaultSwapRequests()));
     this.holidays.set(this.getItem('holidays', this.defaultHolidays()));
     this.holidayShifts.set(this.getItem('holidayShifts', []));
     this.systemParams.set(this.getItem('systemParams', this.defaultSystemParams()));
-    this.legalLimits.set(this.getItem('legalLimits', this.defaultLegalLimits()));
     this.userAccounts.set(this.getItem('userAccounts', this.defaultUsers()));
   }
 
@@ -96,7 +117,6 @@ export class DataService {
     this.holidays.set(this.defaultHolidays());
     this.holidayShifts.set([]);
     this.systemParams.set(this.defaultSystemParams());
-    this.legalLimits.set(this.defaultLegalLimits());
     this.userAccounts.set(this.defaultUsers());
 
     this.saveAll();
@@ -122,7 +142,6 @@ export class DataService {
     this.saveItem('holidays', this.holidays());
     this.saveItem('holidayShifts', this.holidayShifts());
     this.saveItem('systemParams', this.systemParams());
-    this.saveItem('legalLimits', this.legalLimits());
     this.saveItem('userAccounts', this.userAccounts());
   }
 
@@ -134,7 +153,7 @@ export class DataService {
     if (!this.isBrowser()) return defaultVal;
     try {
       const data = localStorage.getItem(STORAGE_PREFIX + key);
-      return data ? JSON.parse(data) : defaultVal;
+      return data ? JSON.parse(data, restoreNumericIds) : defaultVal;
     } catch {
       return defaultVal;
     }
@@ -252,8 +271,11 @@ export class DataService {
     this.scheduleCells.set(allCells);
     this.saveItem('scheduleCells', allCells);
 
-    const otherViols = this.violations().filter((v) => v.schedule_id !== sched.schedule_id);
-    const allViols = [...otherViols, ...viols];
+    // 舊資料沒有記錄屬於哪份班表，無法對應，一併清掉以免無限累積
+    const otherViols = this.violations().filter(
+      (v) => v.schedule_id !== undefined && v.schedule_id !== sched.schedule_id
+    );
+    const allViols = [...otherViols, ...viols.map((v) => ({ ...v, schedule_id: sched.schedule_id }))];
     this.violations.set(allViols);
     this.saveItem('violations', allViols);
   }
@@ -353,7 +375,6 @@ export class DataService {
         work_time_system: '4', // 四週彈性工時
         cycle_start_date: '2026-01-05',
         lm_approval_date: '2025-12-15',
-        women_night_approved: true,
         overtime_54_approved: true,
       },
       {
@@ -369,7 +390,6 @@ export class DataService {
         work_time_system: '4',
         cycle_start_date: '2026-01-05',
         lm_approval_date: '2025-12-15',
-        women_night_approved: true,
         overtime_54_approved: true,
       },
       {
@@ -385,7 +405,6 @@ export class DataService {
         work_time_system: '4',
         cycle_start_date: '2026-01-05',
         lm_approval_date: '2025-12-15',
-        women_night_approved: true,
         overtime_54_approved: true,
       },
     ];
@@ -536,7 +555,7 @@ export class DataService {
         sex: 'F',
         level: 'N2',
         employment_type: 'F',
-        can_lead: false,
+        can_lead: true,
         can_night: true,
         max_month_hours: 184,
         monthly_off_days: 8,
@@ -691,7 +710,7 @@ export class DataService {
         sex: 'F',
         level: 'N2',
         employment_type: 'F',
-        can_lead: false,
+        can_lead: true,
         can_night: true,
         max_month_hours: 184,
         monthly_off_days: 8,
@@ -817,20 +836,7 @@ export class DataService {
   }
 
   private defaultHolidays(): Holiday[] {
-    return [
-      { holiday_date: '2026-01-01', name: '元旦開國紀念日', is_makeup_workday: false },
-      { holiday_date: '2026-02-16', name: '農曆除夕', is_makeup_workday: false },
-      { holiday_date: '2026-02-17', name: '春節初一', is_makeup_workday: false },
-      { holiday_date: '2026-02-18', name: '春節初二', is_makeup_workday: false },
-      { holiday_date: '2026-02-19', name: '春節初三', is_makeup_workday: false },
-      { holiday_date: '2026-02-28', name: '和平紀念日', is_makeup_workday: false },
-      { holiday_date: '2026-04-03', name: '兒童節', is_makeup_workday: false },
-      { holiday_date: '2026-04-04', name: '清明節', is_makeup_workday: false },
-      { holiday_date: '2026-05-01', name: '勞動節', is_makeup_workday: false },
-      { holiday_date: '2026-06-19', name: '端午節', is_makeup_workday: false },
-      { holiday_date: '2026-09-25', name: '中秋節', is_makeup_workday: false },
-      { holiday_date: '2026-10-10', name: '國慶日', is_makeup_workday: false },
-    ];
+    return OFFICIAL_HOLIDAYS.map((h) => ({ ...h }));
   }
 
   private defaultSystemParams(): SystemParam[] {
@@ -841,7 +847,7 @@ export class DataService {
       { param_key: 'default_max_month_hours', param_value: '184', description: '全職員工月工時上限' },
       { param_key: 'max_night_shifts_suggested', param_value: '10', description: '每月夜班建議上限' },
       { param_key: 'random_seed', param_value: '42', description: '排班固定亂數種子' },
-      { param_key: 'max_iterations', param_value: '40000', description: '最佳化搜尋迭代次數' },
+      { param_key: 'max_iterations', param_value: '200000', description: '最佳化搜尋迭代次數' },
       { param_key: 'max_time_seconds', param_value: '20', description: '排班搜尋時間上限 (秒)' },
       // Weights
       { param_key: 'w_approved_leave', param_value: '1000', description: '硬規則：核准休假權重' },
@@ -855,19 +861,6 @@ export class DataService {
       { param_key: 'w_holiday_fairness', param_value: '40', description: '軟規則：假日公平度權重' },
       { param_key: 'w_preference', param_value: '30', description: '軟規則：未滿足偏好基準權重' },
       { param_key: 'w_isolated_off', param_value: '15', description: '軟規則：單日零星休假權重' },
-    ];
-  }
-
-  private defaultLegalLimits(): LegalLimit[] {
-    return [
-      { rule_code: 'BR-L1', work_time_system: '*', limit_key: 'daily_normal_max', limit_value: 8.0, law_ref: '勞基法 §30' },
-      { rule_code: 'BR-L1', work_time_system: '4', limit_key: 'daily_flex_max', limit_value: 10.0, law_ref: '勞基法 §30-1' },
-      { rule_code: 'BR-L1', work_time_system: '*', limit_key: 'daily_total_max', limit_value: 12.0, law_ref: '勞基法 §32' },
-      { rule_code: 'BR-L2', work_time_system: '4', limit_key: 'cycle_4w_max', limit_value: 160.0, law_ref: '勞基法 §30-1' },
-      { rule_code: 'BR-L3', work_time_system: '4', limit_key: 'cycle_off_min', limit_value: 8.0, law_ref: '勞基法 §36' },
-      { rule_code: 'BR-L5', work_time_system: '*', limit_key: 'min_rest_hours', limit_value: 11.0, law_ref: '勞基法 §34 第2項' },
-      { rule_code: 'BR-L12', work_time_system: '*', limit_key: 'month_ot_max', limit_value: 46.0, law_ref: '勞基法 §32' },
-      { rule_code: 'BR-L12', work_time_system: '*', limit_key: 'month_ot_agreed_max', limit_value: 54.0, law_ref: '勞基法 §32' },
     ];
   }
 

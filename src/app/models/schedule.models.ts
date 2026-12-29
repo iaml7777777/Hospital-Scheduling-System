@@ -33,7 +33,6 @@ export interface Unit {
   work_time_system: WorkTimeSystem;
   cycle_start_date: string; // YYYY-MM-DD
   lm_approval_date?: string; // 勞資會議同意日
-  women_night_approved: boolean; // 同意女性夜間工作
   overtime_54_approved: boolean; // 同意延長工時上限54小時
 }
 
@@ -202,6 +201,8 @@ export interface Holiday {
   holiday_date: string; // YYYY-MM-DD
   name: string;
   is_makeup_workday: boolean; // 補班日
+  /** 行政機關補假日：人力需求比照假日，但不是勞工的國定假日 (勞工的補假由勞雇雙方另行排定) */
+  is_substitute?: boolean;
 }
 
 export interface HolidayShift {

@@ -1,3 +1,4 @@
+import { IconComponent } from '../icon/icon.component';
 import { Component, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -7,17 +8,15 @@ import { AuthService } from '../../services/auth.service';
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [IconComponent, CommonModule, FormsModule],
   template: `
     <div class="login-wrapper">
       <div class="login-card">
         <div class="login-header">
           <div class="brand-logo">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <path d="M22 12h-4l-3 9L9 3l-3 9H2"></path>
-            </svg>
+            <app-icon name="pulse" size="32" />
           </div>
-          <h2>護理人員智慧排班系統</h2>
+          <h2>智慧護理排班系統</h2>
           <p class="subtitle">依據衛生福利部護理排班指引與勞基法法規開發</p>
         </div>
 
@@ -128,7 +127,7 @@ import { AuthService } from '../../services/auth.service';
 
       .subtitle {
         font-size: 0.8rem;
-        color: #64748b;
+        color: var(--text-muted);
         line-height: 1.4;
       }
     }
@@ -167,7 +166,7 @@ import { AuthService } from '../../services/auth.service';
 
       .demo-title {
         font-size: 0.75rem;
-        color: #64748b;
+        color: var(--text-muted);
         margin-bottom: 10px;
         font-weight: 500;
       }
@@ -201,8 +200,8 @@ import { AuthService } from '../../services/auth.service';
           }
 
           span {
-            font-size: 0.7rem;
-            color: #64748b;
+            font-size: 0.75rem;
+            color: var(--text-muted);
           }
         }
       }

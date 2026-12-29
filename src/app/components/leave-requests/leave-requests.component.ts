@@ -1,36 +1,40 @@
+import { RosterViewService } from '../../services/roster-view.service';
+import { IconComponent } from '../icon/icon.component';
 import { Component, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AuthService } from '../../services/auth.service';
 import { DataService } from '../../services/data.service';
+import { DialogService } from '../../services/dialog.service';
 import { LeaveRequest, LeaveType, LeaveStatus, Nurse, Shift } from '../../models/schedule.models';
 
 @Component({
   selector: 'app-leave-requests',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [IconComponent, CommonModule, FormsModule],
   template: `
     <div class="page-container">
       <div class="card" style="margin-bottom: 20px;">
-        <h2>
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-            <polyline points="14 2 14 8 20 8"></polyline>
-            <line x1="16" y1="13" x2="8" y2="13"></line>
-            <line x1="16" y1="17" x2="8" y2="17"></line>
-          </svg>
-          休假與預班申請管理 (UI-05)
+        <h2 class="page-heading">
+          <app-icon name="leave" size="22" />
+          休假與預班申請管理
         </h2>
-        <p class="subtitle" style="font-size: 0.85rem; color: #64748b; margin-top: 4px;">
+        <p class="page-desc">
           同仁可提出休假、預休或指定班別申請；經護理長核准後將成為自動排班之硬性限制條件。
         </p>
       </div>
 
       <div class="leave-grid-layout">
         <!-- Left: Submit Request Card -->
-        <div class="card">
+        <div class="card request-form" [class.collapsed]="!formOpen()">
           <div class="card-header">
             <h3>提出申請</h3>
+            <button
+              type="button"
+              class="btn btn-primary btn-sm form-toggle"
+              [attr.aria-expanded]="formOpen()"
+              (click)="formOpen.set(!formOpen())"
+            >{{ formOpen() ? '收合' : '填寫申請單' }}</button>
           </div>
 
           <div *ngIf="submitMsg()" class="alert" [ngClass]="submitMsg()?.success ? 'alert-success' : 'alert-danger'">
@@ -42,7 +46,7 @@ import { LeaveRequest, LeaveType, LeaveStatus, Nurse, Shift } from '../../models
             <div class="form-group" *ngIf="canProxyApply()">
               <label>申請同仁 (護理長可代送) *</label>
               <select [(ngModel)]="targetNurseId" name="targetNurse" required>
-                <option *ngFor="let n of unitNurses()" [value]="n.nurse_id">
+                <option *ngFor="let n of unitNurses()" [ngValue]="n.nurse_id">
                   {{ n.name }} (#{{ n.emp_no }} - {{ n.level }})
                 </option>
               </select>
@@ -74,14 +78,14 @@ import { LeaveRequest, LeaveType, LeaveStatus, Nurse, Shift } from '../../models
             <div class="form-group" *ngIf="leaveType === 'S'">
               <label>指定班別 *</label>
               <select [(ngModel)]="selectedShiftId" name="specifiedShift" required>
-                <option *ngFor="let s of unitShifts()" [value]="s.shift_id">
+                <option *ngFor="let s of unitShifts()" [ngValue]="s.shift_id">
                   {{ s.name }} ({{ s.code }} - {{ s.start_time }}~{{ s.end_time }})
                 </option>
               </select>
             </div>
 
             <!-- Reason -->
-            <div class="form-group">
+            <div class="form-group reason-group">
               <label>申請事由 *</label>
               <textarea
                 [(ngModel)]="reason"
@@ -92,7 +96,7 @@ import { LeaveRequest, LeaveType, LeaveStatus, Nurse, Shift } from '../../models
               ></textarea>
             </div>
 
-            <button type="submit" class="btn btn-primary" style="width: 100%; margin-top: 10px;">
+            <button type="submit" class="btn btn-primary submit-btn">
               送出申請
             </button>
           </form>
@@ -104,31 +108,18 @@ import { LeaveRequest, LeaveType, LeaveStatus, Nurse, Shift } from '../../models
             <h3>申請清單紀錄</h3>
             <div class="status-filters">
               <button
+                *ngFor="let f of filters"
                 class="filter-chip"
-                [class.active]="filterStatus() === 'ALL'"
-                (click)="filterStatus.set('ALL')"
+                [class.active]="filterStatus() === f.value"
+                (click)="filterStatus.set(f.value)"
               >
-                全部 ({{ allRequests().length }})
-              </button>
-              <button
-                class="filter-chip"
-                [class.active]="filterStatus() === 'P'"
-                (click)="filterStatus.set('P')"
-              >
-                待審核 ({{ pendingCount() }})
-              </button>
-              <button
-                class="filter-chip"
-                [class.active]="filterStatus() === 'A'"
-                (click)="filterStatus.set('A')"
-              >
-                已核准
+                {{ f.label }} ({{ requestsWith(f.value).length }})
               </button>
             </div>
           </div>
 
           <div class="table-responsive">
-            <table class="data-table">
+            <table class="data-table request-table">
               <thead>
                 <tr>
                   <th>申請同仁</th>
@@ -142,30 +133,28 @@ import { LeaveRequest, LeaveType, LeaveStatus, Nurse, Shift } from '../../models
               </thead>
               <tbody>
                 <tr *ngFor="let req of filteredRequests()">
-                  <td>
+                  <td data-label="申請同仁">
                     <strong>{{ getNurseName(req.nurse_id) }}</strong>
                   </td>
-                  <td>{{ req.leave_date }}</td>
-                  <td>
-                    <span class="badge" [ngClass]="getLeaveTypeBadge(req.leave_type)">
-                      {{ getLeaveTypeLabel(req.leave_type) }}
-                    </span>
+                  <td data-label="日期">{{ req.leave_date }}</td>
+                  <td data-label="類型">
+                    {{ getLeaveTypeLabel(req.leave_type) }}
                   </td>
-                  <td>
+                  <td data-label="指定班別 / 事由">
                     <div style="font-weight: 500;" *ngIf="req.shift_id">
                       指定：{{ getShiftName(req.shift_id) }}
                     </div>
-                    <div style="font-size: 0.8rem; color: #64748b;">{{ req.reason }}</div>
+                    <div style="color: var(--text-muted);">{{ req.reason }}</div>
                   </td>
-                  <td style="font-size: 0.75rem; color: #94a3b8;">
+                  <td data-label="申請時間" style="color: var(--text-muted); white-space: nowrap;">
                     {{ req.created_at | date: 'MM/dd HH:mm' }}
                   </td>
-                  <td>
+                  <td data-label="狀態">
                     <span class="badge" [ngClass]="getStatusBadge(req.status)">
                       {{ getStatusLabel(req.status) }}
                     </span>
                   </td>
-                  <td>
+                  <td data-label="操作">
                     <!-- Actions for reviewer -->
                     <div class="action-btn-group" *ngIf="req.status === 'P' && canReview()">
                       <button class="btn btn-success btn-sm" (click)="onReview(req, 'A')">核准</button>
@@ -180,7 +169,7 @@ import { LeaveRequest, LeaveType, LeaveStatus, Nurse, Shift } from '../../models
                 </tr>
 
                 <tr *ngIf="filteredRequests().length === 0">
-                  <td colspan="7" style="text-align: center; color: #94a3b8; padding: 30px;">
+                  <td colspan="7" class="empty-row">
                     無符合條件的申請單據
                   </td>
                 </tr>
@@ -232,19 +221,49 @@ import { LeaveRequest, LeaveType, LeaveStatus, Nurse, Shift } from '../../models
       display: flex;
       gap: 6px;
     }
+    .leave-grid-layout > .card { min-width: 0; }
+    .submit-btn { width: 100%; }
+    .form-toggle { display: none; }
+    @media(max-width: 1300px) {
+      .leave-grid-layout { grid-template-columns: minmax(0,1fr); gap: 0; }
+      .form-toggle { display: inline-flex; }
+      .request-form.collapsed {
+        > :not(.card-header) { display: none; }
+        .card-header { margin: 0; padding: 0; border: 0; }
+      }
+    }
+    @media(min-width: 621px) and (max-width: 1300px) {
+      .request-form form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; }
+      .reason-group { grid-column: 1 / -1; }
+      .submit-btn { grid-column: 1 / -1; justify-self: end; width: auto; }
+    }
+    @media(max-width: 620px) {
+      .status-filters { flex-wrap: wrap; }
+      .status-filters .filter-chip { min-height: 36px; }
+    }
   `],
 })
 export class LeaveRequestsComponent {
+  readonly view = inject(RosterViewService);
   auth = inject(AuthService);
   private dataService = inject(DataService);
+  private dialog = inject(DialogService);
 
   targetNurseId: number | null = null;
-  leaveDate = '2026-10-18';
+  leaveDate = this.view.isThisMonth() ? this.view.today() : this.view.period() + '-01';
   leaveType: LeaveType = 'L';
   selectedShiftId: number | null = 1;
   reason = '';
 
-  filterStatus = signal<string>('ALL');
+  /** 只影響較窄的螢幕；寬螢幕的表單固定顯示在左側 */
+  formOpen = signal(false);
+  readonly filters: { value: LeaveStatus | 'ALL'; label: string }[] = [
+    { value: 'ALL', label: '全部' },
+    { value: 'P', label: '待審核' },
+    { value: 'A', label: '已核准' },
+    { value: 'R', label: '已駁回' },
+  ];
+  filterStatus = signal<LeaveStatus | 'ALL'>('ALL');
   submitMsg = signal<{ text: string; success: boolean } | null>(null);
 
   unitNurses = computed(() => {
@@ -268,14 +287,11 @@ export class LeaveRequestsComponent {
     return all;
   });
 
-  filteredRequests = computed(() => {
-    const status = this.filterStatus();
-    const list = this.allRequests();
-    if (status === 'ALL') return list;
-    return list.filter((r) => r.status === status);
-  });
+  filteredRequests = computed(() => this.requestsWith(this.filterStatus()));
 
-  pendingCount = computed(() => this.allRequests().filter((r) => r.status === 'P').length);
+  requestsWith(status: LeaveStatus | 'ALL'): LeaveRequest[] {
+    return this.allRequests().filter((r) => status === 'ALL' || r.status === status);
+  }
 
   constructor() {
     const user = this.auth.currentUser();
@@ -313,12 +329,6 @@ export class LeaveRequestsComponent {
     if (!shiftId) return '';
     const shift = this.dataService.shifts().find((s) => s.shift_id === shiftId);
     return shift ? `${shift.name} (${shift.code})` : '';
-  }
-
-  getLeaveTypeBadge(type: LeaveType): string {
-    if (type === 'L') return 'badge-danger';
-    if (type === 'P') return 'badge-warning';
-    return 'badge-primary';
   }
 
   getLeaveTypeLabel(type: LeaveType): string {
@@ -398,13 +408,12 @@ export class LeaveRequestsComponent {
     this.dataService.updateLeaveRequest(updated);
   }
 
-  onCancel(req: LeaveRequest): void {
-    if (confirm('確定要取消此筆待審核申請嗎？')) {
-      const updated: LeaveRequest = {
-        ...req,
-        status: 'C',
-      };
-      this.dataService.updateLeaveRequest(updated);
-    }
+  async onCancel(req: LeaveRequest): Promise<void> {
+    const confirmed = await this.dialog.confirm('確定要取消此筆待審核申請嗎？', {
+      title: '取消申請',
+      confirmText: '取消申請',
+      cancelText: '返回',
+    });
+    if (confirmed) this.dataService.updateLeaveRequest({ ...req, status: 'C' });
   }
 }

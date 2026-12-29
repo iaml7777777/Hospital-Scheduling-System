@@ -1,12 +1,15 @@
+import { RosterViewService } from '../../../services/roster-view.service';
+import { IconComponent } from '../../icon/icon.component';
 import { Component, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { AuthService } from '../../../services/auth.service';
 import { DataService } from '../../../services/data.service';
+import { DialogService } from '../../../services/dialog.service';
 
 @Component({
   selector: 'app-header',
   standalone: true,
-  imports: [CommonModule],
+  imports: [IconComponent, CommonModule],
   template: `
     <header class="header">
       <div class="header-left">
@@ -14,7 +17,7 @@ import { DataService } from '../../../services/data.service';
           <h1 class="page-title">智慧護理排班系統</h1>
           <span class="system-status-pill">
             <span class="status-dot"></span>
-            勞基法合規檢核已啟用
+            排班規則檢核已啟用
           </span>
         </div>
       </div>
@@ -22,30 +25,19 @@ import { DataService } from '../../../services/data.service';
       <div class="header-right">
         <!-- Current Unit Tag -->
         <div class="unit-tag" *ngIf="currentUnitName()">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-          </svg>
-          <span>所屬單位：{{ currentUnitName() }}</span>
+          <app-icon name="unit" size="16" />
+          <span [title]="currentUnitName()"><span class="unit-prefix">所屬單位：</span>{{ currentUnitName() }}</span>
         </div>
 
         <!-- Today Date Badge -->
         <div class="date-badge">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-            <line x1="16" y1="2" x2="16" y2="6"></line>
-            <line x1="8" y1="2" x2="8" y2="6"></line>
-            <line x1="3" y1="10" x2="21" y2="10"></line>
-          </svg>
+          <app-icon name="calendar" size="16" />
           <span>{{ todayFormatted }}</span>
         </div>
 
-        <!-- Reset Seed Data Button -->
-        <button class="btn btn-sm btn-secondary" (click)="resetDemoData()" title="重置回初始示範資料">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="1 4 1 10 7 10"></polyline>
-            <polyline points="23 20 23 14 17 14"></polyline>
-            <path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"></path>
-          </svg>
+        <!-- Reset Seed Data Button (Admin Only) -->
+        <button *ngIf="auth.isAdmin()" class="btn btn-sm btn-secondary" (click)="resetDemoData()" title="重置回初始示範資料">
+          <app-icon name="reset" size="16" />
           <span>重設示範資料</span>
         </button>
       </div>
@@ -113,7 +105,7 @@ import { DataService } from '../../../services/data.service';
       gap: 6px;
       font-size: 0.82rem;
       font-weight: 600;
-      color: #0284c7;
+      color: var(--primary-text);
       background: #f0f9ff;
       border: 1px solid #bae6fd;
       padding: 5px 10px;
@@ -125,24 +117,32 @@ import { DataService } from '../../../services/data.service';
       align-items: center;
       gap: 6px;
       font-size: 0.82rem;
-      color: #64748b;
+      color: var(--text-muted);
       background: #f8fafc;
       border: 1px solid var(--border-color);
       padding: 5px 10px;
       border-radius: 6px;
     }
+
+    @media (max-width: 620px) { .unit-prefix { display: none; } }
+    @media (max-width: 1250px) { .page-title-group .system-status-pill { display: none; } }
+    @media (max-width: 1024px) {
+      .header { height: 56px; padding: 0 12px 0 54px; gap: 8px; }
+      .header-right { min-width: 0; }
+      .page-title-group .page-title { font-size: 1rem; white-space: nowrap; }
+      .unit-tag { min-width: 0; }
+      .unit-tag span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .date-badge, .header-right button { display: none; }
+    }
   `],
 })
 export class HeaderComponent {
+  readonly view = inject(RosterViewService);
   auth = inject(AuthService);
   private dataService = inject(DataService);
+  private dialog = inject(DialogService);
 
-  todayFormatted = new Intl.DateTimeFormat('zh-TW', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-  }).format(new Date());
+  get todayFormatted(): string { return this.view.today().replaceAll("-", "/"); }
 
   currentUnitName(): string {
     const user = this.auth.currentUser();
@@ -152,11 +152,14 @@ export class HeaderComponent {
     return unit ? `${unit.code} - ${unit.name}` : '';
   }
 
-  resetDemoData(): void {
-    if (confirm('確定要重設為初始示範資料嗎？所有已修改的班表與設定將會還原。')) {
-      this.dataService.resetToDefaults();
-      alert('已成功重設為初始示範資料！');
-      window.location.reload();
-    }
+  async resetDemoData(): Promise<void> {
+    const confirmed = await this.dialog.confirm(
+      '所有已修改的班表與設定都會還原成初始示範資料，而且無法復原。確定要重設嗎？',
+      { title: '重設示範資料', confirmText: '重設', danger: true }
+    );
+    if (!confirmed) return;
+    this.dataService.resetToDefaults();
+    await this.dialog.alert('已重設為初始示範資料，按下後會重新載入頁面。', '重設完成');
+    window.location.reload();
   }
 }

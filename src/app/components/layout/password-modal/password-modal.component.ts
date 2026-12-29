@@ -1,3 +1,4 @@
+import { IconComponent } from '../../icon/icon.component';
 import { Component, inject, output, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -6,19 +7,16 @@ import { AuthService } from '../../../services/auth.service';
 @Component({
   selector: 'app-password-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [IconComponent, CommonModule, FormsModule],
   template: `
     <div class="modal-overlay" (click)="close.emit()">
       <div class="modal-content" (click)="$event.stopPropagation()">
         <div class="card-header" style="margin-bottom: 20px;">
           <h3>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
-              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
-            </svg>
+            <app-icon name="lock" size="20" />
             修改個人密碼
           </h3>
-          <button class="btn btn-sm" (click)="close.emit()">✕</button>
+          <button class="btn btn-sm" (click)="close.emit()" aria-label="關閉視窗"><app-icon name="close" /></button>
         </div>
 
         <div *ngIf="errorMessage()" class="alert-box alert-danger">
@@ -45,7 +43,7 @@ import { AuthService } from '../../../services/auth.service';
             <input type="password" [(ngModel)]="confirmPassword" name="confirmPassword" required placeholder="請再次輸入新密碼" />
           </div>
 
-          <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 24px;">
+          <div class="modal-footer">
             <button type="button" class="btn btn-secondary" (click)="close.emit()">取消</button>
             <button type="submit" class="btn btn-primary" [disabled]="isSubmitting">確認修改</button>
           </div>

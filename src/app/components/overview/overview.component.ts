@@ -1,3 +1,5 @@
+import { RosterViewService } from '../../services/roster-view.service';
+import { IconComponent } from '../icon/icon.component';
 import { Component, inject, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
@@ -7,7 +9,7 @@ import { AuthService } from '../../services/auth.service';
 @Component({
   selector: 'app-overview',
   standalone: true,
-  imports: [CommonModule, RouterModule],
+  imports: [IconComponent, CommonModule, RouterModule],
   template: `
     <div class="page-container">
       <!-- Welcome Hero Banner -->
@@ -16,17 +18,12 @@ import { AuthService } from '../../services/auth.service';
           <div class="greeting-badge">排班管理總覽</div>
           <h2>歡迎回來，{{ auth.currentUser()?.display_name }}</h2>
           <p>
-            本月為 2026 年 10 月。系統已自動套用衛生福利部《合理護理排班指引》與勞動基準法第 30、34、36、49 條規範。
+            {{ view.isThisMonth() ? '本月' : '檢視月份' }} · {{ view.year() }} 年 {{ view.month() }} 月
           </p>
         </div>
         <div class="hero-actions">
           <a routerLink="/schedule" class="btn btn-primary">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
-              <line x1="16" y1="2" x2="16" y2="6"></line>
-              <line x1="8" y1="2" x2="8" y2="6"></line>
-              <line x1="3" y1="10" x2="21" y2="10"></line>
-            </svg>
+            <app-icon name="calendar" size="18" />
             進入班表作業
           </a>
           <a routerLink="/leaves" class="btn btn-secondary">
@@ -39,10 +36,7 @@ import { AuthService } from '../../services/auth.service';
       <div class="metrics-grid">
         <div class="metric-card">
           <div class="metric-icon blue">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
-              <circle cx="9" cy="7" r="4"></circle>
-            </svg>
+            <app-icon name="staff" size="24" />
           </div>
           <div class="metric-info">
             <div class="metric-value">{{ totalNursesCount() }} 人</div>
@@ -52,10 +46,7 @@ import { AuthService } from '../../services/auth.service';
 
         <div class="metric-card">
           <div class="metric-icon green">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
-              <polyline points="22 4 12 14.01 9 11.01"></polyline>
-            </svg>
+            <app-icon name="unit" size="24" />
           </div>
           <div class="metric-info">
             <div class="metric-value">{{ activeUnitsCount() }} 個單位</div>
@@ -65,10 +56,7 @@ import { AuthService } from '../../services/auth.service';
 
         <div class="metric-card">
           <div class="metric-icon amber">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-              <line x1="16" y1="13" x2="8" y2="13"></line>
-            </svg>
+            <app-icon name="leave" size="24" />
           </div>
           <div class="metric-info">
             <div class="metric-value">{{ pendingLeavesCount() }} 件</div>
@@ -78,10 +66,7 @@ import { AuthService } from '../../services/auth.service';
 
         <div class="metric-card">
           <div class="metric-icon purple">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M16 3h5v5"></path>
-              <path d="M4 20L21 3"></path>
-            </svg>
+            <app-icon name="swap" size="24" />
           </div>
           <div class="metric-info">
             <div class="metric-value">{{ pendingSwapsCount() }} 件</div>
@@ -94,12 +79,10 @@ import { AuthService } from '../../services/auth.service';
       <div class="card">
         <div class="card-header">
           <h3>
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-            </svg>
+            <app-icon name="unit" size="20" />
             各單位排班與人力狀態摘要
           </h3>
-          <span class="badge badge-primary">2026 年 10 月</span>
+          <span class="badge badge-primary">{{ view.year() }} 年 {{ view.month() }} 月</span>
         </div>
 
         <div class="units-grid">
@@ -129,15 +112,15 @@ import { AuthService } from '../../services/auth.service';
               </div>
               <div class="detail-row">
                 <span>排班品質評分：</span>
-                <span class="score-text">{{ getScheduleQuality(u.unit_id) }}</span>
+                <span [class.score-text]="hasScore(u.unit_id)">{{ getScheduleQuality(u.unit_id) }}</span>
               </div>
             </div>
 
             <div class="unit-box-footer">
-              <a [routerLink]="['/schedule']" [queryParams]="{ unitId: u.unit_id }" class="btn btn-outline-primary btn-sm">
+              <a *ngIf="auth.canAccessUnit(u.unit_id)" [routerLink]="['/schedule']" [queryParams]="{ unitId: u.unit_id }" class="btn btn-outline-primary btn-sm">
                 查看班表
               </a>
-              <a [routerLink]="['/units']" class="btn btn-secondary btn-sm">
+              <a *ngIf="auth.canAccessUnit(u.unit_id)" [routerLink]="['/units']" (click)="view.selectUnit(u.unit_id)" class="btn btn-secondary btn-sm">
                 單位設定
               </a>
             </div>
@@ -149,9 +132,7 @@ import { AuthService } from '../../services/auth.service';
       <div class="card" style="background: #fdfbf7; border-color: #fde68a;">
         <div class="card-header" style="border-color: #fef08a;">
           <h3 style="color: #92400e;">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-            </svg>
+            <app-icon name="shield" size="20" />
             勞動基準法排班合規重點防護機制
           </h3>
         </div>
@@ -200,7 +181,7 @@ import { AuthService } from '../../services/auth.service';
       }
 
       h2 {
-        font-size: 1.5rem;
+        font-size: 1.25rem;
         font-weight: 700;
         margin-bottom: 6px;
       }
@@ -219,7 +200,7 @@ import { AuthService } from '../../services/auth.service';
 
         .btn-primary {
           background: #ffffff;
-          color: #0284c7;
+          color: var(--primary-text);
           font-weight: 600;
           &:hover {
             background: #f0f9ff;
@@ -238,9 +219,6 @@ import { AuthService } from '../../services/auth.service';
     }
 
     .metrics-grid {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 16px;
       margin-bottom: 24px;
 
       .metric-card {
@@ -276,7 +254,7 @@ import { AuthService } from '../../services/auth.service';
 
         .metric-label {
           font-size: 0.8rem;
-          color: #64748b;
+          color: var(--text-muted);
           margin-top: 2px;
         }
       }
@@ -356,9 +334,20 @@ import { AuthService } from '../../services/auth.service';
         }
       }
     }
+    @media(max-width: 1240px) {
+      .units-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+      .hero-card { flex-wrap: wrap; padding: 20px; gap: 16px; }
+      .hero-card .hero-actions { flex-wrap: wrap; }
+    }
+    @media(max-width: 640px) {
+      .law-protection-grid { grid-template-columns: 1fr; }
+      .hero-card .hero-actions .btn { padding-inline: 10px; }
+      .hero-card h2 { font-size: 1.2rem; }
+    }
   `],
 })
 export class OverviewComponent {
+  readonly view = inject(RosterViewService);
   auth = inject(AuthService);
   private dataService = inject(DataService);
 
@@ -384,7 +373,7 @@ export class OverviewComponent {
   }
 
   getScheduleStatusLabel(unitId: number): string {
-    const s = this.dataService.schedules().find((sc) => sc.unit_id === unitId && sc.year === 2026 && sc.month === 10);
+    const s = this.dataService.schedules().find((sc) => sc.unit_id === unitId && sc.year === this.view.year() && sc.month === this.view.month());
     if (!s) return '尚未排班';
     if (s.status === 'D') return '草稿編排中';
     if (s.status === 'P') return '已正式公布';
@@ -392,16 +381,23 @@ export class OverviewComponent {
   }
 
   getScheduleStatusClass(unitId: number): string {
-    const s = this.dataService.schedules().find((sc) => sc.unit_id === unitId && sc.year === 2026 && sc.month === 10);
+    const s = this.dataService.schedules().find((sc) => sc.unit_id === unitId && sc.year === this.view.year() && sc.month === this.view.month());
     if (!s) return 'badge-neutral';
     if (s.status === 'D') return 'badge-warning';
     if (s.status === 'P') return 'badge-success';
     return 'badge-purple';
   }
 
+  hasScore(unitId: number): boolean {
+    const s = this.dataService.schedules().find(sc => sc.unit_id === unitId && sc.year === this.view.year() && sc.month === this.view.month());
+    return !!s && s.quality_score != null && s.hard_count != null &&
+      this.dataService.scheduleCells().some(c => c.schedule_id === s.schedule_id);
+  }
+
   getScheduleQuality(unitId: number): string {
-    const s = this.dataService.schedules().find((sc) => sc.unit_id === unitId && sc.year === 2026 && sc.month === 10);
-    if (!s) return '無評分';
+    const s = this.dataService.schedules().find((sc) => sc.unit_id === unitId && sc.year === this.view.year() && sc.month === this.view.month());
+    if (!s) return '尚未評分';
+    if (!this.hasScore(unitId)) return '待檢核';
     return `${s.quality_score} 分 (${s.hard_count === 0 ? '無必須修正' : s.hard_count + ' 處待修'})`;
   }
 }
